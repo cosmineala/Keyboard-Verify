@@ -8,6 +8,15 @@ slowly (≈0.5–1.5 s apart).
 The UI is available in **English** (default) and **Romanian**; the choice is remembered per
 browser.
 
+## Why
+
+Worn or dirty switches make keyboards misbehave in ways that are hard to pin down: a key
+sometimes types twice (chatter), another key appears out of nowhere (phantom), or a press
+simply doesn't register. These faults are intermittent, so a quick typing test rarely catches
+them. Keyboard Verify records every press with millisecond timing and keeps per-key statistics
+over time, so you can see exactly which switches are faulty, clean or replace them, and then
+re-test each key until it turns green.
+
 ## Running
 
 No build step and no server needed: open `index.html` in a browser (Chrome / Edge / Firefox).

@@ -72,7 +72,7 @@
     var el = keyEls[code];
     if (!el) return;
     var st = E.windowStats(profile.keys[code], profile.settings.windowSize);
-    var tested = st.reg > 0;
+    var tested = st.events > 0;
     el.classList.toggle('untested', !tested);
     el.classList.toggle('tested', tested);
     el.classList.toggle('clean', tested && st.ghost === 0);
@@ -88,9 +88,9 @@
       ? '<span class="p">' + st.presses + '</span>/<span class="r">' + st.reg + '</span> <span class="g' +
         (st.ghost ? '' : ' zero') + '">' + st.ghost + '</span>'
       : '';
-    cap.children[2].textContent = tested ? fmtPct(st.pct) + (st.full ? '' : ' · ' + st.reg + '/' + profile.settings.windowSize) : '';
+    cap.children[2].textContent = tested ? fmtPct(st.pct) + (st.full ? '' : ' · ' + st.events + '/' + profile.settings.windowSize) : '';
     var ks = profile.keys[code];
-    el.title = code + (ks ? '\nTotal: ' + ks.reg + ' înregistrări, ' + ks.chatter + ' chatter, ' + ks.phantom + ' phantom' : '');
+    el.title = code + (ks ? '\nTotal: ' + ks.reg + ' înregistrări, ' + ks.chatter + ' chatter, ' + ks.phantom + ' phantom, ' + (ks.missed || 0) + ' lipsă' : '');
   }
 
   function renderAll() {
@@ -102,11 +102,11 @@
   }
 
   function renderSummary() {
-    var tested = 0, clean = 0, verified = 0, ghosty = 0, reg = 0, ghost = 0, totalReg = 0;
+    var tested = 0, clean = 0, verified = 0, ghosty = 0, ev = 0, ghost = 0, totalReg = 0;
     Object.keys(profile.keys).forEach(function (c) {
       var st = E.windowStats(profile.keys[c], profile.settings.windowSize);
-      if (!st.reg) return;
-      tested++; reg += st.reg; ghost += st.ghost; totalReg += profile.keys[c].reg;
+      if (!st.events) return;
+      tested++; ev += st.events; ghost += st.ghost; totalReg += profile.keys[c].reg;
       if (st.ghost) ghosty++; else { clean++; if (st.full) verified++; }
     });
     var layoutTotal = Object.keys(layoutCodes).length;
@@ -115,7 +115,7 @@
       ['Fără ghosting', clean, 'ok'],
       ['Verificate complet ✓', verified, 'ok'],
       ['Cu ghosting', ghosty, ghosty ? 'bad' : ''],
-      ['Ghosting în fereastră', fmtPct(reg ? ghost / reg * 100 : 0) + ' (' + ghost + '/' + reg + ')', ghost ? 'bad' : ''],
+      ['Ghosting în fereastră', fmtPct(ev ? ghost / ev * 100 : 0) + ' (' + ghost + '/' + ev + ')', ghost ? 'bad' : ''],
       ['Înregistrări totale', totalReg, ''],
       ['Fereastră', 'ultimele ' + profile.settings.windowSize, '']
     ];
@@ -126,23 +126,33 @@
 
   // ---------------- Detalii tastă ----------------
 
+  // Selecția urmărește ultima tastă apăsată (sau tasta pe care dai click).
   function selectKey(code) {
     var prev = selectedCode;
-    selectedCode = selectedCode === code ? null : code;
-    if (prev) renderKey(prev);
+    selectedCode = code;
+    if (prev && prev !== code) renderKey(prev);
     renderKey(code);
     renderDetails();
   }
 
+  var HIST_LEGEND = '<div class="hist-legend small">' +
+    '<span><i></i>OK</span><span><i class="c"></i>Chatter</span><span><i class="p"></i>Phantom</span>' +
+    '<span><i class="m"></i>Lipsă</span><span><i class="empty"></i>Loc liber în fereastră</span></div>';
+
   function renderDetails() {
     var box = $('details');
     if (!selectedCode) {
-      box.innerHTML = '<h2>Detalii tastă</h2><p class="muted">Click pe o tastă din layout pentru detalii și resetare individuală.</p>';
+      box.innerHTML = '<h2>Detalii tastă</h2><p class="muted">Apasă o tastă (sau dă click pe ea) – detaliile o urmăresc automat.</p>';
       return;
     }
     var code = selectedCode, ks = profile.keys[code] || E.emptyKeyStats();
     var N = profile.settings.windowSize, st = E.windowStats(ks, N);
-    var totGhost = ks.chatter + ks.phantom;
+    var missed = ks.missed || 0, totGhost = ks.chatter + ks.phantom + missed;
+    var rh = detector.rhythmInfo(code);
+    var rhText = !profile.settings.missedEnabled ? 'detecția apăsărilor lipsă e dezactivată'
+      : rh.established ? '<b class="ok-txt">stabilit</b> – perioadă ' + Math.round(rh.periodMs) + ' ms (' + rh.presses + ' apăsări în ritm)'
+      : rh.presses ? 'se formează: ' + Math.min(rh.presses, rh.need || 99) + ' / ' + Math.max(2, profile.settings.missedMinPresses) + ' apăsări cu interval asemănător'
+      : 'niciun ritm încă';
     var dots = '';
     for (var i = 0; i < N; i++) {
       var ch = st.hist[i];
@@ -152,13 +162,16 @@
       '<div class="det-head"><h2>Detalii tastă</h2><span class="det-code">' + esc(labels[code] || code) +
       ' <span class="muted small">' + esc(code) + '</span></span></div>' +
       '<table class="det-table"><tr><th></th><th>Fereastră (' + N + ')</th><th>Total</th></tr>' +
-      row('Apăsări reale', st.presses, ks.reg - totGhost) +
+      row('Apăsări reale', st.presses, ks.reg - ks.chatter - ks.phantom + missed) +
       row('Înregistrări', st.reg, ks.reg) +
       row('Chatter', st.chatter, ks.chatter) +
       row('Phantom', st.phantom, ks.phantom) +
-      row('Ghosting %', fmtPct(st.pct), fmtPct(ks.reg ? totGhost / ks.reg * 100 : 0)) +
+      row('Apăsări lipsă', st.missed, missed) +
+      row('Ghosting %', fmtPct(st.pct), fmtPct(ks.reg + missed ? totGhost / (ks.reg + missed) * 100 : 0)) +
       '</table>' +
-      '<div class="small muted">Istoric fereastră (verde = ok, roșu = chatter, mov = phantom):</div>' +
+      '<div class="small rhythm">Ritm: ' + rhText + '</div>' +
+      '<div class="small muted">Istoric fereastră – un cartonaș = un eveniment, de la cel mai vechi (stânga) la cel mai nou:</div>' +
+      HIST_LEGEND +
       '<div class="hist">' + dots + '</div>' +
       '<button id="btnResetKey" class="warn">Resetează tasta ' + esc(labels[code] || code) + '</button>';
     $('btnResetKey').onclick = function () {
@@ -188,12 +201,15 @@
     var el = ensureKeyEl(code);
     el.classList.add('down');
     var ks = profile.keys[code] || (profile.keys[code] = E.emptyKeyStats());
+    if (r.missed) {
+      for (var i = 0; i < r.missed; i++) E.recordVerdict(ks, 'missed');
+      addLog({ type: 'missed', t: t, code: code, key: key, count: r.missed, reason: r.missedReason });
+    }
     E.recordVerdict(ks, r.verdict);
-    if (r.verdict !== 'ok') {
+    if (r.verdict !== 'ok' || r.missed) {
       el.classList.remove('flash-bad'); void el.offsetWidth; el.classList.add('flash-bad');
     }
-    renderKey(code); renderSummary();
-    if (code === selectedCode) renderDetails();
+    selectKey(code); renderSummary();
     S.save(db);
     addLog({ type: 'down', t: t, code: code, key: key, verdict: r.verdict, reason: r.reason,
              dtSame: r.dtSame, dtUp: r.dtUp, dtAny: r.dtAny });
@@ -253,7 +269,7 @@
   }
 
   function passesFilter(en) {
-    if (en.type === 'info') return true;
+    if (en.type === 'info' || en.type === 'missed') return true;
     if ($('logOnlySusp').checked) return en.type === 'down' && en.verdict !== 'ok';
     if (en.type === 'up') return $('logShowUp').checked;
     return true;
@@ -269,6 +285,13 @@
       return tr;
     }
     var s = profile.settings;
+    if (en.type === 'missed') {
+      tr.className = 'missed';
+      tr.innerHTML = '<td>' + time + '</td><td>∅</td><td>' + esc(en.code) + '</td><td>' + esc(keyName(en.key)) +
+        '</td><td></td><td></td><td></td><td></td><td><span class="v-missed">LIPSĂ ×' + en.count +
+        '</span> <span class="muted">' + esc(en.reason) + '</span></td>';
+      return tr;
+    }
     if (en.type === 'up') {
       tr.className = 'up';
       tr.innerHTML = '<td>' + time + '</td><td>↑</td><td>' + esc(en.code) + '</td><td>' + esc(keyName(en.key)) +
@@ -298,9 +321,12 @@
   }
 
   function updateLogCount() {
-    var susp = logEntries.filter(function (e) { return e.type === 'down' && e.verdict !== 'ok'; }).length;
-    var downs = logEntries.filter(function (e) { return e.type === 'down'; }).length;
-    $('logCount').textContent = downs + ' apăsări în sesiune, ' + susp + ' suspecte';
+    var susp = 0, downs = 0, missed = 0;
+    logEntries.forEach(function (e) {
+      if (e.type === 'down') { downs++; if (e.verdict !== 'ok') susp++; }
+      else if (e.type === 'missed') missed += e.count;
+    });
+    $('logCount').textContent = downs + ' apăsări în sesiune, ' + susp + ' suspecte, ' + missed + ' lipsă';
   }
 
   $('logOnlySusp').onchange = renderLog;
@@ -399,6 +425,10 @@
     setRelease: ['releaseGapMs', 'num'],
     setPhantomOn: ['phantomEnabled', 'bool'],
     setPhantom: ['phantomMs', 'num'],
+    setMissedOn: ['missedEnabled', 'bool'],
+    setMissedMin: ['missedMinPresses', 'int'],
+    setMissedTol: ['missedTolPct', 'num'],
+    setMissedGap: ['missedMaxGapMs', 'num'],
     setRedAt: ['redAtPct', 'num'],
     setLayout: ['layout', 'str']
   };
@@ -433,6 +463,17 @@
       el.addEventListener('keydown', function (e) { if (e.key === 'Enter') el.blur(); });
     }
   });
+
+  $('btnDefaults').onclick = function () {
+    if (!confirm('Readuci toate setările profilului "' + profile.name + '" la valorile implicite? Statisticile rămân.')) return;
+    var layoutChanged = profile.settings.layout !== S.defaultSettings().layout;
+    profile.settings = S.defaultSettings();
+    detector.setSettings(profile.settings);
+    S.save(db, true);
+    loadSettingsForm();
+    if (layoutChanged) buildKeyboard(); else renderAll();
+    addLog({ type: 'info', text: 'Setările profilului "' + profile.name + '" au fost readuse la valorile implicite.' });
+  };
 
   // ---------------- Utilitare ----------------
 

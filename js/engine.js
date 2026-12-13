@@ -16,6 +16,16 @@
  *     două taste diferite în câteva ms nu sunt plauzibile. Marcăm tasta care
  *     a venit a doua. Perechea AltGr (ControlLeft + AltRight) e exceptată.
  *
+ *  3. APĂSARE LIPSĂ (missed) – utilizatorul apasă aceeași tastă ritmic. După
+ *     minim `missedMinPresses` apăsări curate cu intervale asemănătoare
+ *     (toate în ±missedTolPct% față de mediană) ritmul e "stabilit", cu
+ *     perioada P = mediana ultimelor intervale. Dacă următorul interval d este
+ *     ≈ k·P (k = 2..4, în ±tol·P) → au lipsit k−1 apăsări. Dacă pauza
+ *     suplimentară (d − P) depășește `missedMaxGapMs`, considerăm că
+ *     utilizatorul s-a oprit: ritmul se resetează, fără verdict. Orice alt
+ *     interval care nu se potrivește ritmului (ex. 1.5·P) resetează ritmul.
+ *     Apăsările chatter/phantom nu intră în ritm.
+ *
  * Auto-repeat-ul sistemului (event.repeat === true) este ignorat complet.
  *
  * Fișierul nu depinde de DOM; e folosit și de testele Node (tests/engine.test.js).
@@ -29,6 +39,10 @@
     releaseGapMs: 30,    // prag keyup→keydown aceeași tastă
     phantomEnabled: true,
     phantomMs: 15,       // prag keydown→keydown între taste diferite
+    missedEnabled: true,
+    missedMinPresses: 5, // câte apăsări ritmice stabilesc ritmul
+    missedTolPct: 20,    // toleranța ritmului (± % din perioadă)
+    missedMaxGapMs: 1000,// pauză suplimentară peste ritm după care considerăm oprire
     redAtPct: 20,        // procentul la care culoarea ajunge la roșu complet
     layout: 'ansi'
   };
@@ -58,6 +72,68 @@
     this.lastUp = {};     // code -> timestamp ultimul keyup
     this.isDown = {};     // code -> timestamp keydown curent (cât e apăsată)
     this.prevAny = null;  // {code, t} ultimul keydown (orice tastă)
+    this.rhythm = {};     // code -> { last, intervals[] } pentru detecția apăsărilor lipsă
+  };
+
+  var RHYTHM_KEEP = 8;    // câte intervale folosim pentru mediană
+
+  function median(a) {
+    var s = a.slice().sort(function (x, y) { return x - y; });
+    var m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  function consistent(intervals, tol) {
+    var med = median(intervals);
+    for (var i = 0; i < intervals.length; i++) {
+      if (Math.abs(intervals[i] - med) > tol * med) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Actualizează ritmul tastei cu o apăsare curată la momentul t.
+   * @returns {object|null} { missed, periodMs, gapMs, k } dacă s-au detectat apăsări lipsă
+   */
+  Detector.prototype.trackRhythm = function (code, t) {
+    var s = this.settings;
+    var r = this.rhythm[code] || (this.rhythm[code] = { last: null, intervals: [] });
+    var tol = s.missedTolPct / 100;
+    var need = Math.max(2, s.missedMinPresses) - 1; // intervale necesare
+    var out = null;
+
+    if (r.last != null) {
+      var d = t - r.last;
+      var established = r.intervals.length >= need && consistent(r.intervals, tol);
+      if (established) {
+        var P = median(r.intervals);
+        var k = Math.round(d / P);
+        if (Math.abs(d - P) <= tol * P) {
+          r.intervals.push(d);                         // ritm respectat
+        } else if (k >= 2 && k <= 4 && Math.abs(d - k * P) <= tol * P && d - P <= s.missedMaxGapMs) {
+          out = { missed: k - 1, periodMs: P, gapMs: d, k: k };
+          r.intervals.push(d / k);                     // ritmul continuă
+        } else {
+          r.intervals = [d];                           // oprire / ritm rupt
+        }
+      } else {
+        r.intervals.push(d);
+        // păstrăm doar coada consecventă (candidatul de ritm)
+        while (r.intervals.length > 1 && !consistent(r.intervals, tol)) r.intervals.shift();
+      }
+      if (r.intervals.length > RHYTHM_KEEP) r.intervals = r.intervals.slice(-RHYTHM_KEEP);
+    }
+    r.last = t;
+    return out;
+  };
+
+  /** Starea ritmului pentru o tastă (pentru UI). */
+  Detector.prototype.rhythmInfo = function (code) {
+    var r = this.rhythm[code];
+    if (!r || !r.intervals.length) return { established: false, presses: r && r.last != null ? 1 : 0 };
+    var need = Math.max(2, this.settings.missedMinPresses) - 1;
+    var est = r.intervals.length >= need && consistent(r.intervals, this.settings.missedTolPct / 100);
+    return { established: est, periodMs: median(r.intervals), presses: r.intervals.length + 1, need: need + 1 };
   };
 
   /**
@@ -92,6 +168,15 @@
       res.reason = 'la ' + fmt(res.dtAny) + ' ms după ' + res.prevCode + ' (< ' + s.phantomMs + ' ms)';
     }
 
+    if (res.verdict === 'ok' && s.missedEnabled) {
+      var m = this.trackRhythm(code, t);
+      if (m) {
+        res.missed = m.missed;
+        res.missedReason = 'pauză ' + fmt(m.gapMs) + ' ms ≈ ' + m.k + '× ritmul de ' + fmt(m.periodMs) +
+          ' ms → ' + m.missed + (m.missed > 1 ? ' apăsări' : ' apăsare') + ' lipsă';
+      }
+    }
+
     this.lastDown[code] = t;
     this.isDown[code] = t;
     this.prevAny = { code: code, t: t };
@@ -112,6 +197,7 @@
   /** La pierderea focusului keyup-urile se pierd: uităm ce era "jos". */
   Detector.prototype.blur = function () {
     this.isDown = {};
+    this.rhythm = {};
   };
 
   function fmt(ms) {
@@ -123,12 +209,14 @@
   var HIST_CAP = 500; // păstrăm maxim atâtea înregistrări per tastă (fereastra poate fi mărită ulterior)
 
   function emptyKeyStats() {
-    return { reg: 0, chatter: 0, phantom: 0, hist: '' }; // hist: șir de 'o' (ok) / 'c' (chatter) / 'p' (phantom)
+    // hist: șir de evenimente 'o' (ok) / 'c' (chatter) / 'p' (phantom) / 'm' (apăsare lipsă)
+    return { reg: 0, chatter: 0, phantom: 0, missed: 0, hist: '' };
   }
 
   function recordVerdict(ks, verdict) {
-    var ch = verdict === 'chatter' ? 'c' : verdict === 'phantom' ? 'p' : 'o';
-    ks.reg++;
+    var ch = verdict === 'chatter' ? 'c' : verdict === 'phantom' ? 'p' : verdict === 'missed' ? 'm' : 'o';
+    if (ch === 'm') ks.missed = (ks.missed || 0) + 1; // apăsare fără înregistrare
+    else ks.reg++;
     if (ch === 'c') ks.chatter++;
     if (ch === 'p') ks.phantom++;
     ks.hist += ch;
@@ -136,21 +224,25 @@
     return ks;
   }
 
-  /** Statistica pe ultimele `windowSize` înregistrări. */
+  /** Statistica pe ultimele `windowSize` evenimente. */
   function windowStats(ks, windowSize) {
     var h = ks ? ks.hist.slice(-windowSize) : '';
-    var chatter = 0, phantom = 0;
+    var ok = 0, chatter = 0, phantom = 0, missed = 0;
     for (var i = 0; i < h.length; i++) {
       if (h[i] === 'c') chatter++;
       else if (h[i] === 'p') phantom++;
+      else if (h[i] === 'm') missed++;
+      else ok++;
     }
-    var ghost = chatter + phantom;
+    var ghost = chatter + phantom + missed;
     return {
-      reg: h.length,              // înregistrări în fereastră
-      presses: h.length - ghost,  // apăsări reale estimate
-      ghost: ghost,
+      events: h.length,           // evenimente în fereastră (înregistrări + apăsări lipsă)
+      reg: ok + chatter + phantom,// înregistrări în fereastră
+      presses: ok + missed,       // apăsări reale estimate
+      ghost: ghost,               // probleme (chatter + phantom + lipsă)
       chatter: chatter,
       phantom: phantom,
+      missed: missed,
       pct: h.length ? (ghost / h.length) * 100 : 0,
       full: h.length >= windowSize,
       hist: h

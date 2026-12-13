@@ -45,27 +45,7 @@
     <section class="panels">
       <div class="panel" id="details">
         <h2>Detalii tastă</h2>
-        <p class="muted">Click pe o tastă din layout pentru detalii și resetare individuală.</p>
-      </div>
-
-      <div class="panel legend">
-        <h2>Legendă</h2>
-        <div class="legend-key">
-          <div class="key demo tested clean"><div class="cap"><div class="lbl">A</div><div class="nums"><span class="p">28</span>/<span class="r">28</span> <span class="g zero">0</span></div><div class="pct">0%</div></div></div>
-          <ul>
-            <li><b class="p">28</b> apăsări reale (estimate) în fereastră</li>
-            <li><b class="r">28</b> înregistrări totale în fereastră</li>
-            <li><b class="g">0</b> înregistrări suspecte (ghosting)</li>
-            <li>% = suspecte / înregistrări, pe ultimele <b id="legendWin">30</b></li>
-          </ul>
-        </div>
-        <div class="gradient"><span>0%</span><div class="bar"></div><span id="legendRed">20%+</span></div>
-        <ul class="muted small">
-          <li><b class="ok-txt">Margine verde</b> = 0 suspecte în fereastră; <b>✓</b> = fereastra e plină și curată.</li>
-          <li><b>Chatter</b> = aceeași tastă înregistrată din nou prea repede (bounce).</li>
-          <li><b>Phantom</b> = altă tastă apare la câteva ms după tasta apăsată.</li>
-          <li>Auto-repeat-ul (ținut apăsat) este ignorat.</li>
-        </ul>
+        <p class="muted">Apasă o tastă (sau dă click pe ea) – detaliile o urmăresc automat.</p>
       </div>
 
       <details class="panel settings" id="settingsPanel" open>
@@ -80,6 +60,13 @@
           <label class="check"><input type="checkbox" id="setPhantomOn"> Detectează taste fantomă (phantom)</label>
           <label>Phantom: altă tastă la mai puțin de (ms)
             <input type="number" id="setPhantom" min="1" max="500" step="1"></label>
+          <label class="check"><input type="checkbox" id="setMissedOn"> Detectează apăsări lipsă (ritm)</label>
+          <label>Lipsă: apăsări ritmice pentru a stabili ritmul
+            <input type="number" id="setMissedMin" min="3" max="20" step="1"></label>
+          <label>Lipsă: toleranță ritm (± %)
+            <input type="number" id="setMissedTol" min="5" max="40" step="1"></label>
+          <label>Lipsă: pauză maximă peste ritm, apoi „m-am oprit” (ms)
+            <input type="number" id="setMissedGap" min="100" max="10000" step="50"></label>
           <label>Roșu complet la (% ghosting)
             <input type="number" id="setRedAt" min="1" max="100" step="1"></label>
           <label>Layout
@@ -87,6 +74,10 @@
               <option value="ansi">ANSI (104)</option>
               <option value="iso">ISO (105)</option>
             </select></label>
+        </div>
+        <div class="settings-actions">
+          <button id="btnDefaults" class="warn" title="Readuce toate setările profilului curent la valorile implicite">Restaurează setările implicite</button>
+          <span id="settingsSaved" class="muted small">Salvate automat în profilul curent.</span>
         </div>
         <p class="muted small">Pragurile se aplică apăsărilor de acum înainte; fereastra și culorile se recalculează imediat.</p>
       </details>
@@ -116,6 +107,38 @@
         </table>
       </div>
     </section>
+
+      <div class="panel legend legend-bottom">
+        <h2>Legendă</h2>
+        <div class="legend-key">
+          <div class="key demo tested clean"><div class="cap"><div class="lbl">A</div><div class="nums"><span class="p">28</span>/<span class="r">28</span> <span class="g zero">0</span></div><div class="pct">0%</div></div></div>
+          <ul>
+            <li><b class="p">28</b> apăsări reale (estimate) în fereastră</li>
+            <li><b class="r">28</b> înregistrări totale în fereastră</li>
+            <li><b class="g">0</b> înregistrări suspecte (ghosting)</li>
+            <li>% = suspecte / înregistrări, pe ultimele <b id="legendWin">30</b></li>
+          </ul>
+        </div>
+        <div class="gradient"><span>0%</span><div class="bar"></div><span id="legendRed">20%+</span></div>
+        <h3 class="legend-sub">Cartonașele din „Istoric fereastră” (Detalii tastă)</h3>
+        <p class="muted small">Fiecare cartonaș e un eveniment al tastei, în ordine de la cel mai vechi (stânga) la cel mai nou.
+          Sunt atâtea cartonașe câte are fereastra statistică (ultimele N); cele gri se umplu pe măsură ce apeși.</p>
+        <div class="hist-legend small">
+          <span><i></i>OK – apăsare înregistrată corect</span>
+          <span><i class="c"></i>Chatter – aceeași tastă înregistrată din nou prea repede</span>
+          <span><i class="p"></i>Phantom – apărută la câteva ms după altă tastă</span>
+          <span><i class="m"></i>Lipsă – apăsare din ritm care nu a fost înregistrată</span>
+          <span><i class="empty"></i>Loc liber – fereastra încă nu e plină</span>
+        </div>
+        <h3 class="legend-sub">Reguli</h3>
+        <ul class="muted small">
+          <li><b class="ok-txt">Margine verde</b> = 0 suspecte în fereastră; <b>✓</b> = fereastra e plină și curată.</li>
+          <li><b>Chatter</b> = aceeași tastă înregistrată din nou prea repede (bounce).</li>
+          <li><b>Phantom</b> = altă tastă apare la câteva ms după tasta apăsată.</li>
+          <li><b>Lipsă</b> = apeși aceeași tastă ritmic (min. 5 apăsări) și apare un gol de exact 2×, 3×… ritmul: apăsarea din gol nu a fost înregistrată.</li>
+          <li>Auto-repeat-ul (ținut apăsat) este ignorat.</li>
+        </ul>
+      </div>
 
     <footer class="muted small">
       Sfaturi: apasă tastele pe rând, rar (≈0.5–1.5 s), în orice ordine. Combinațiile rezervate de sistem/browser

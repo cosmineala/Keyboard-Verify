@@ -32,6 +32,18 @@ System auto-repeat (`event.repeat`) is ignored. A `keydown` is flagged as:
 | **chatter** | a new keydown arrives while the key is still pressed (keyup missing) | – |
 | **phantom** | a *different* key gets a keydown < Z ms after the previous keydown | 15 ms |
 
+### Missed press (rhythm)
+
+Press the same key **rhythmically**. After 5 presses whose intervals are all within ±20%
+of their median, the rhythm is established (period P = median of the last intervals,
+so it follows gradual changes in tempo). If the next interval d is ≈ k·P (k = 2..4,
+±20%·P), the k−1 presses in the gap were not registered → **missed**. If the extra wait
+over the rhythm (d − P) is > 1000 ms, the app assumes you stopped and the rhythm starts
+over. Any other interval (e.g. 1.5·P) also restarts the rhythm, without a verdict. Chatter
+and phantom presses do not count toward the rhythm. A missed press counts as a real press
+with no registration, so on the key `presses` can be greater than `registrations`.
+On/off and all parameters are in Settings. Scenarios: `tests/missed.test.js`.
+
 Since you press slowly, nothing a human can do falls under these thresholds. The AltGr pair
 (`ControlLeft` + `AltRight`, sent together by Windows) is excluded from phantom detection.
 All thresholds can be set per profile.

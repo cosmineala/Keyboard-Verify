@@ -21,8 +21,26 @@
     };
   }
 
+  /**
+   * Setările profilului, completate setare cu setare: o setare lipsă (ex. adăugată într-o
+   * versiune nouă) sau cu tip greșit / valoare invalidă primește valoarea implicită;
+   * restul setărilor salvate rămân neschimbate. Setările necunoscute sunt eliminate.
+   */
+  function normalizeSettings(saved) {
+    var out = {};
+    saved = saved && typeof saved === 'object' ? saved : {};
+    Object.keys(E.DEFAULT_SETTINGS).forEach(function (k) {
+      var def = E.DEFAULT_SETTINGS[k], v = saved[k];
+      var valid = typeof v === typeof def && !(typeof v === 'number' && !isFinite(v));
+      out[k] = valid ? v : def;
+    });
+    return out;
+  }
+
+  function defaultSettings() { return Object.assign({}, E.DEFAULT_SETTINGS); }
+
   function normalize(p) {
-    p.settings = Object.assign({}, E.DEFAULT_SETTINGS, p.settings || {});
+    p.settings = normalizeSettings(p.settings);
     p.keys = p.keys || {};
     Object.keys(p.keys).forEach(function (c) {
       p.keys[c] = Object.assign(E.emptyKeyStats(), p.keys[c]);
@@ -65,5 +83,6 @@
     return p;
   }
 
-  root.ProfileStore = { load: load, save: save, newProfile: newProfile, importProfile: importProfile };
+  root.ProfileStore = { load: load, save: save, newProfile: newProfile, importProfile: importProfile,
+    normalizeSettings: normalizeSettings, defaultSettings: defaultSettings };
 })(this);

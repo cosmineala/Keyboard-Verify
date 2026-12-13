@@ -101,9 +101,9 @@ main { padding: 14px 20px 30px; max-width: 1500px; margin: 0 auto; }
 .other-keys .key { position: relative; width: calc(var(--u) * 1.6); height: var(--u); }
 
 /* ---------- panels ---------- */
-.panels { display: grid; grid-template-columns: 1.1fr 1fr 1.1fr; gap: 14px; margin-bottom: 14px; }
-@media (max-width: 1100px) { .panels { grid-template-columns: 1fr; } }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.panels { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; margin-bottom: 14px; align-items: start; }
+@media (max-width: 1000px) { .panels { grid-template-columns: 1fr; } }
+.legend-bottom { margin-top: 14px; }.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
 .panel ul { margin: 6px 0 0; padding-left: 18px; }
 .settings summary { cursor: pointer; list-style: none; }
 .settings summary h2 { display: inline; }
@@ -125,10 +125,21 @@ main { padding: 14px 20px 30px; max-width: 1500px; margin: 0 auto; }
 .det-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
 .det-table th, .det-table td { text-align: right; padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .det-table th:first-child, .det-table td:first-child { text-align: left; color: var(--muted); font-weight: 400; }
-.hist { display: flex; flex-wrap: wrap; gap: 3px; margin: 6px 0 10px; }
-.hist i { width: 10px; height: 14px; border-radius: 2px; background: var(--ok); }
+.hist { display: grid; grid-template-columns: repeat(50, minmax(0, 1fr)); gap: 3px 2px; margin: 6px 0 10px; }
+.hist i { height: 14px; border-radius: 2px; background: var(--ok); }
 .hist i.c { background: var(--bad); }
 .hist i.p { background: #c86bff; }
+.hist i.m { background: #ff9f0a; }
+.rhythm { margin: 4px 0 8px; }
+.hist-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0 6px; color: var(--muted); }
+.hist-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hist-legend i { display: inline-block; width: 10px; height: 14px; border-radius: 2px; background: var(--ok); }
+.hist-legend i.c { background: var(--bad); }
+.hist-legend i.p { background: #c86bff; }
+.hist-legend i.m { background: #ff9f0a; }
+.hist-legend i.empty { background: var(--panel-2); border: 1px solid var(--line); }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.legend-sub { margin: 14px 0 4px; color: var(--text); }
 .hist i.empty { background: var(--panel-2); }
 
 /* ---------- log ---------- */
@@ -145,6 +156,8 @@ table.log td.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.log tr.up td { color: var(--muted); }
 table.log tr.chatter td { background: rgba(255,77,79,.14); }
 table.log tr.phantom td { background: rgba(200,107,255,.14); }
+table.log tr.missed td { background: rgba(255,159,10,.16); }
+.v-missed { color: #ffb340; font-weight: 700; }
 table.log tr.info td { color: var(--warn); font-style: italic; }
 .v-ok { color: var(--ok); }
 .v-chatter { color: var(--bad); font-weight: 700; }

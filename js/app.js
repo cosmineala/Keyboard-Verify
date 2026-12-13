@@ -1,6 +1,7 @@
 (function () {
   'use strict';
-  var E = window.GhostEngine, L = window.KeyboardLayout, S = window.ProfileStore;
+  var E = window.GhostEngine, L = window.KeyboardLayout, S = window.ProfileStore, I18n = window.I18n;
+  var t = I18n.t;
 
   var db = S.load();
   var profile = db.profiles[db.activeId];
@@ -8,15 +9,15 @@
   var capturing = true;
   var selectedCode = null;
   var keyEls = {};          // code -> element
-  var layoutCodes = {};     // code -> true (în layout-ul curent)
-  var labels = {};          // code -> etichetă
+  var layoutCodes = {};     // code -> true (in the current layout)
+  var labels = {};          // code -> label
   var logEntries = [];
   var LOG_CAP = 3000;
 
   var $ = function (id) { return document.getElementById(id); };
   var kbEl = $('keyboard'), otherEl = $('otherKeys'), otherWrap = $('otherWrap');
 
-  // ---------------- Tastatura ----------------
+  // ---------------- Keyboard ----------------
 
   function makeKeyEl(code, label) {
     var el = document.createElement('div');
@@ -90,14 +91,14 @@
       : '';
     cap.children[2].textContent = tested ? fmtPct(st.pct) + (st.full ? '' : ' · ' + st.events + '/' + profile.settings.windowSize) : '';
     var ks = profile.keys[code];
-    el.title = code + (ks ? '\nTotal: ' + ks.reg + ' înregistrări, ' + ks.chatter + ' chatter, ' + ks.phantom + ' phantom, ' + (ks.missed || 0) + ' lipsă' : '');
+    el.title = code + (ks ? '\n' + t('key.title', { reg: ks.reg, chatter: ks.chatter, phantom: ks.phantom, missed: ks.missed || 0 }) : '');
   }
 
   function renderAll() {
     Object.keys(keyEls).forEach(renderKey);
     renderSummary();
     renderDetails();
-    $('legendWin').textContent = profile.settings.windowSize;
+    document.querySelectorAll('.js-legend-win').forEach(function (el) { el.textContent = profile.settings.windowSize; });
     $('legendRed').textContent = profile.settings.redAtPct + '%+';
   }
 
@@ -111,22 +112,22 @@
     });
     var layoutTotal = Object.keys(layoutCodes).length;
     var stats = [
-      ['Taste testate', tested + ' / ' + layoutTotal, ''],
-      ['Fără ghosting', clean, 'ok'],
-      ['Verificate complet ✓', verified, 'ok'],
-      ['Cu ghosting', ghosty, ghosty ? 'bad' : ''],
-      ['Ghosting în fereastră', fmtPct(ev ? ghost / ev * 100 : 0) + ' (' + ghost + '/' + ev + ')', ghost ? 'bad' : ''],
-      ['Înregistrări totale', totalReg, ''],
-      ['Fereastră', 'ultimele ' + profile.settings.windowSize, '']
+      [t('sum.tested'), tested + ' / ' + layoutTotal, ''],
+      [t('sum.clean'), clean, 'ok'],
+      [t('sum.verified'), verified, 'ok'],
+      [t('sum.ghosty'), ghosty, ghosty ? 'bad' : ''],
+      [t('sum.pct'), fmtPct(ev ? ghost / ev * 100 : 0) + ' (' + ghost + '/' + ev + ')', ghost ? 'bad' : ''],
+      [t('sum.totalReg'), totalReg, ''],
+      [t('sum.window'), t('sum.windowVal', { n: profile.settings.windowSize }), '']
     ];
     $('summary').innerHTML = stats.map(function (s) {
-      return '<div class="stat ' + s[2] + '"><div class="v">' + s[1] + '</div><div class="l">' + s[0] + '</div></div>';
+      return '<div class="stat ' + s[2] + '"><div class="v">' + s[1] + '</div><div class="l">' + esc(s[0]) + '</div></div>';
     }).join('');
   }
 
-  // ---------------- Detalii tastă ----------------
+  // ---------------- Key details ----------------
 
-  // Selecția urmărește ultima tastă apăsată (sau tasta pe care dai click).
+  // The selection follows the last pressed key (or the key you click).
   function selectKey(code) {
     var prev = selectedCode;
     selectedCode = code;
@@ -135,58 +136,63 @@
     renderDetails();
   }
 
-  var HIST_LEGEND = '<div class="hist-legend small">' +
-    '<span><i></i>OK</span><span><i class="c"></i>Chatter</span><span><i class="p"></i>Phantom</span>' +
-    '<span><i class="m"></i>Lipsă</span><span><i class="empty"></i>Loc liber în fereastră</span></div>';
+  function histLegend() {
+    return '<div class="hist-legend small">' +
+      '<span><i></i>' + t('hist.ok') + '</span><span><i class="c"></i>' + t('hist.c') + '</span>' +
+      '<span><i class="p"></i>' + t('hist.p') + '</span><span><i class="m"></i>' + t('hist.m') + '</span>' +
+      '<span><i class="empty"></i>' + t('hist.empty') + '</span></div>';
+  }
 
   function renderDetails() {
     var box = $('details');
     if (!selectedCode) {
-      box.innerHTML = '<h2>Detalii tastă</h2><p class="muted">Apasă o tastă (sau dă click pe ea) – detaliile o urmăresc automat.</p>';
+      box.innerHTML = '<h2>' + t('det.title') + '</h2><p class="muted">' + t('det.empty') + '</p>';
       return;
     }
     var code = selectedCode, ks = profile.keys[code] || E.emptyKeyStats();
     var N = profile.settings.windowSize, st = E.windowStats(ks, N);
     var missed = ks.missed || 0, totGhost = ks.chatter + ks.phantom + missed;
     var rh = detector.rhythmInfo(code);
-    var rhText = !profile.settings.missedEnabled ? 'detecția apăsărilor lipsă e dezactivată'
-      : rh.established ? '<b class="ok-txt">stabilit</b> – perioadă ' + Math.round(rh.periodMs) + ' ms (' + rh.presses + ' apăsări în ritm)'
-      : rh.presses ? 'se formează: ' + Math.min(rh.presses, rh.need || 99) + ' / ' + Math.max(2, profile.settings.missedMinPresses) + ' apăsări cu interval asemănător'
-      : 'niciun ritm încă';
+    var need = Math.max(2, profile.settings.missedMinPresses);
+    var rhText = !profile.settings.missedEnabled ? t('rh.disabled')
+      : rh.established ? t('rh.established', { ms: Math.round(rh.periodMs), n: rh.presses })
+      : rh.presses ? t('rh.forming', { n: Math.min(rh.presses, need), need: need })
+      : t('rh.none');
     var dots = '';
     for (var i = 0; i < N; i++) {
       var ch = st.hist[i];
       dots += '<i class="' + (ch === undefined ? 'empty' : ch === 'o' ? '' : ch) + '"></i>';
     }
+    var name = esc(labels[code] || code);
     box.innerHTML =
-      '<div class="det-head"><h2>Detalii tastă</h2><span class="det-code">' + esc(labels[code] || code) +
+      '<div class="det-head"><h2>' + t('det.title') + '</h2><span class="det-code">' + name +
       ' <span class="muted small">' + esc(code) + '</span></span></div>' +
-      '<table class="det-table"><tr><th></th><th>Fereastră (' + N + ')</th><th>Total</th></tr>' +
-      row('Apăsări reale', st.presses, ks.reg - ks.chatter - ks.phantom + missed) +
-      row('Înregistrări', st.reg, ks.reg) +
-      row('Chatter', st.chatter, ks.chatter) +
-      row('Phantom', st.phantom, ks.phantom) +
-      row('Apăsări lipsă', st.missed, missed) +
-      row('Ghosting %', fmtPct(st.pct), fmtPct(ks.reg + missed ? totGhost / (ks.reg + missed) * 100 : 0)) +
+      '<table class="det-table"><tr><th></th><th>' + t('det.window', { n: N }) + '</th><th>' + t('det.total') + '</th></tr>' +
+      row(t('det.presses'), st.presses, ks.reg - ks.chatter - ks.phantom + missed) +
+      row(t('det.reg'), st.reg, ks.reg) +
+      row(t('det.chatter'), st.chatter, ks.chatter) +
+      row(t('det.phantom'), st.phantom, ks.phantom) +
+      row(t('det.missed'), st.missed, missed) +
+      row(t('det.pct'), fmtPct(st.pct), fmtPct(ks.reg + missed ? totGhost / (ks.reg + missed) * 100 : 0)) +
       '</table>' +
-      '<div class="small rhythm">Ritm: ' + rhText + '</div>' +
-      '<div class="small muted">Istoric fereastră – un cartonaș = un eveniment, de la cel mai vechi (stânga) la cel mai nou:</div>' +
-      HIST_LEGEND +
+      '<div class="small rhythm">' + t('det.rhythm') + ' ' + rhText + '</div>' +
+      '<div class="small muted">' + t('det.histNote') + '</div>' +
+      histLegend() +
       '<div class="hist">' + dots + '</div>' +
-      '<button id="btnResetKey" class="warn">Resetează tasta ' + esc(labels[code] || code) + '</button>';
+      '<button id="btnResetKey" class="warn">' + t('btn.resetKey', { key: name }) + '</button>';
     $('btnResetKey').onclick = function () {
       delete profile.keys[code];
       S.save(db);
       renderKey(code); renderSummary(); renderDetails();
-      addLog({ type: 'info', text: 'Tasta ' + code + ' a fost resetată.' });
+      addLog({ type: 'info', msg: 'info.keyReset', params: { code: code } });
     };
     function row(l, a, b) { return '<tr><td>' + l + '</td><td>' + a + '</td><td>' + b + '</td></tr>'; }
   }
 
-  // ---------------- Captură evenimente ----------------
+  // ---------------- Event capture ----------------
 
-  function isTextTarget(t) {
-    return t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
+  function isTextTarget(el) {
+    return el && (el.tagName === 'INPUT' && el.type !== 'checkbox' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
   }
 
   function onKeyDown(e) {
@@ -195,15 +201,15 @@
     handleDown(e.code || ('key:' + e.key), e.timeStamp, e.repeat, e.key);
   }
 
-  function handleDown(code, t, repeat, key) {
-    var r = detector.keyDown(code, t, repeat);
+  function handleDown(code, ts, repeat, key) {
+    var r = detector.keyDown(code, ts, repeat);
     if (r.verdict === 'repeat') return;
     var el = ensureKeyEl(code);
     el.classList.add('down');
     var ks = profile.keys[code] || (profile.keys[code] = E.emptyKeyStats());
     if (r.missed) {
       for (var i = 0; i < r.missed; i++) E.recordVerdict(ks, 'missed');
-      addLog({ type: 'missed', t: t, code: code, key: key, count: r.missed, reason: r.missedReason });
+      addLog({ type: 'missed', code: code, key: key, info: r.missedInfo });
     }
     E.recordVerdict(ks, r.verdict);
     if (r.verdict !== 'ok' || r.missed) {
@@ -211,7 +217,7 @@
     }
     selectKey(code); renderSummary();
     S.save(db);
-    addLog({ type: 'down', t: t, code: code, key: key, verdict: r.verdict, reason: r.reason,
+    addLog({ type: 'down', code: code, key: key, verdict: r.verdict, reason: r.reason,
              dtSame: r.dtSame, dtUp: r.dtUp, dtAny: r.dtAny });
   }
 
@@ -219,11 +225,11 @@
     if (!capturing || isTextTarget(e.target)) return;
     e.preventDefault();
     var code = e.code || ('key:' + e.key);
-    // Pe Windows, PrintScreen trimite doar keyup: îl tratăm ca pe o apăsare completă.
+    // On Windows, PrintScreen only sends keyup: treat it as a complete press.
     if (code === 'PrintScreen' && detector.isDown[code] == null) handleDown(code, e.timeStamp, false, e.key);
     var r = detector.keyUp(code, e.timeStamp);
     if (keyEls[code]) keyEls[code].classList.remove('down');
-    addLog({ type: 'up', t: e.timeStamp, code: code, key: e.key, holdMs: r.holdMs });
+    addLog({ type: 'up', code: code, key: e.key, holdMs: r.holdMs });
   }
 
   window.addEventListener('keydown', onKeyDown, true);
@@ -232,10 +238,10 @@
     if (!capturing) return;
     detector.blur();
     Object.keys(keyEls).forEach(function (c) { keyEls[c].classList.remove('down'); });
-    addLog({ type: 'info', text: 'Fereastra a pierdut focusul – keyup-urile pot lipsi.' });
+    addLog({ type: 'info', msg: 'info.blur' });
   });
 
-  // Butoanele / select-urile nu trebuie să păstreze focusul (Space/Enter le-ar activa).
+  // Buttons must not keep focus (Space/Enter would activate them).
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button');
     if (b) setTimeout(function () { b.blur(); }, 0);
@@ -244,11 +250,13 @@
   function setCapturing(on) {
     capturing = on;
     $('status').className = 'pill ' + (on ? 'on' : 'off');
-    $('status').textContent = on ? '● Ascult' : '❚❚ Pauză';
-    $('btnPause').textContent = on ? 'Pauză' : 'Reia';
-    if (on) detector.blur();
+    $('status').textContent = t(on ? 'status.on' : 'status.off');
+    $('btnPause').textContent = t(on ? 'btn.pause' : 'btn.resume');
   }
-  $('btnPause').onclick = function () { setCapturing(!capturing); };
+  $('btnPause').onclick = function () {
+    setCapturing(!capturing);
+    if (capturing) detector.blur();
+  };
 
   // ---------------- Log ----------------
 
@@ -275,21 +283,33 @@
     return true;
   }
 
+  function reasonText(reason) {
+    if (!reason) return '';
+    var p = Object.assign({}, reason.params);
+    if (typeof p.dt === 'number') p.dt = E.fmtMs(p.dt);
+    return t('r.' + reason.key, p);
+  }
+
+  function missedText(m) {
+    return t(m.missed > 1 ? 'r.missedN' : 'r.missed1',
+      { gap: E.fmtMs(m.gapMs), k: m.k, p: E.fmtMs(m.periodMs), n: m.missed });
+  }
+
   function logRow(en) {
     var tr = document.createElement('tr');
     var time = pad(en.wall.getHours()) + ':' + pad(en.wall.getMinutes()) + ':' + pad(en.wall.getSeconds()) +
       '.' + String(en.wall.getMilliseconds()).padStart(3, '0');
     if (en.type === 'info') {
       tr.className = 'info';
-      tr.innerHTML = '<td>' + time + '</td><td>ℹ</td><td colspan="7">' + esc(en.text) + '</td>';
+      tr.innerHTML = '<td>' + time + '</td><td>ℹ</td><td colspan="7">' + esc(t(en.msg, en.params)) + '</td>';
       return tr;
     }
     var s = profile.settings;
     if (en.type === 'missed') {
       tr.className = 'missed';
       tr.innerHTML = '<td>' + time + '</td><td>∅</td><td>' + esc(en.code) + '</td><td>' + esc(keyName(en.key)) +
-        '</td><td></td><td></td><td></td><td></td><td><span class="v-missed">LIPSĂ ×' + en.count +
-        '</span> <span class="muted">' + esc(en.reason) + '</span></td>';
+        '</td><td></td><td></td><td></td><td></td><td><span class="v-missed">' + esc(t('v.missed', { n: en.info.missed })) +
+        '</span> <span class="muted">' + esc(missedText(en.info)) + '</span></td>';
       return tr;
     }
     if (en.type === 'up') {
@@ -300,7 +320,7 @@
     }
     tr.className = en.verdict;
     var verdict = en.verdict === 'ok' ? '<span class="v-ok">OK</span>'
-      : '<span class="v-' + en.verdict + '">' + en.verdict.toUpperCase() + '</span> <span class="muted">' + esc(en.reason) + '</span>';
+      : '<span class="v-' + en.verdict + '">' + en.verdict.toUpperCase() + '</span> <span class="muted">' + esc(reasonText(en.reason)) + '</span>';
     tr.innerHTML = '<td>' + time + '</td><td>↓</td><td>' + esc(en.code) + '</td><td>' + esc(keyName(en.key)) + '</td>' +
       '<td class="num' + (en.dtSame != null && en.dtSame < s.chatterMs ? ' hot' : '') + '">' + ms(en.dtSame) + '</td>' +
       '<td class="num' + (en.dtUp != null && en.dtUp < s.releaseGapMs ? ' hot' : '') + '">' + ms(en.dtUp) + '</td>' +
@@ -324,16 +344,16 @@
     var susp = 0, downs = 0, missed = 0;
     logEntries.forEach(function (e) {
       if (e.type === 'down') { downs++; if (e.verdict !== 'ok') susp++; }
-      else if (e.type === 'missed') missed += e.count;
+      else if (e.type === 'missed') missed += e.info.missed;
     });
-    $('logCount').textContent = downs + ' apăsări în sesiune, ' + susp + ' suspecte, ' + missed + ' lipsă';
+    $('logCount').textContent = t('log.count', { downs: downs, susp: susp, missed: missed });
   }
 
   $('logOnlySusp').onchange = renderLog;
   $('logShowUp').onchange = renderLog;
   $('btnClearLog').onclick = function () { logEntries = []; renderLog(); };
 
-  // ---------------- Profiluri ----------------
+  // ---------------- Profiles ----------------
 
   function renderProfiles() {
     var sel = $('profileSelect');
@@ -357,22 +377,22 @@
     renderProfiles();
     loadSettingsForm();
     buildKeyboard();
-    addLog({ type: 'info', text: 'Profil activ: ' + profile.name });
+    addLog({ type: 'info', msg: 'info.profileActive', params: { name: profile.name } });
   }
 
   $('profileSelect').onchange = function (e) { e.target.blur(); activate(e.target.value); };
 
   $('btnNew').onclick = function () {
-    var name = prompt('Numele tastaturii / profilului:', 'Tastatură ' + (Object.keys(db.profiles).length + 1));
+    var name = prompt(t('prompt.newName'), t('prompt.newDefault', { n: Object.keys(db.profiles).length + 1 }));
     if (!name) return;
     var p = S.newProfile(name.trim());
-    p.settings = Object.assign({}, profile.settings); // moștenește setările curente
+    p.settings = Object.assign({}, profile.settings); // inherit the current settings
     db.profiles[p.id] = p;
     activate(p.id);
   };
 
   $('btnRename').onclick = function () {
-    var name = prompt('Nume nou:', profile.name);
+    var name = prompt(t('prompt.rename'), profile.name);
     if (!name) return;
     profile.name = name.trim();
     S.save(db, true);
@@ -380,17 +400,16 @@
   };
 
   $('btnReset').onclick = function () {
-    if (!confirm('Resetezi toate statisticile profilului "' + profile.name + '"? Setările rămân.')) return;
+    if (!confirm(t('confirm.reset', { name: profile.name }))) return;
     profile.keys = {};
     detector.reset();
     S.save(db, true);
     buildKeyboard();
-    otherWrap.hidden = true;
-    addLog({ type: 'info', text: 'Profilul "' + profile.name + '" a fost resetat.' });
+    addLog({ type: 'info', msg: 'info.profileReset', params: { name: profile.name } });
   };
 
   $('btnDelete').onclick = function () {
-    if (!confirm('Ștergi definitiv profilul "' + profile.name + '"?')) return;
+    if (!confirm(t('confirm.delete', { name: profile.name }))) return;
     delete db.profiles[profile.id];
     var ids = Object.keys(db.profiles);
     if (!ids.length) { var p = S.newProfile(); db.profiles[p.id] = p; ids = [p.id]; }
@@ -413,11 +432,11 @@
     f.text().then(function (txt) {
       var p = S.importProfile(db, JSON.parse(txt));
       activate(p.id);
-    }).catch(function (err) { alert('Import eșuat: ' + err.message); });
+    }).catch(function (err) { alert(t('alert.import', { msg: err.message })); });
     e.target.value = '';
   };
 
-  // ---------------- Setări ----------------
+  // ---------------- Settings ----------------
 
   var settingFields = {
     setWindow: ['windowSize', 'int'],
@@ -465,17 +484,35 @@
   });
 
   $('btnDefaults').onclick = function () {
-    if (!confirm('Readuci toate setările profilului "' + profile.name + '" la valorile implicite? Statisticile rămân.')) return;
+    if (!confirm(t('confirm.defaults', { name: profile.name }))) return;
     var layoutChanged = profile.settings.layout !== S.defaultSettings().layout;
     profile.settings = S.defaultSettings();
     detector.setSettings(profile.settings);
     S.save(db, true);
     loadSettingsForm();
     if (layoutChanged) buildKeyboard(); else renderAll();
-    addLog({ type: 'info', text: 'Setările profilului "' + profile.name + '" au fost readuse la valorile implicite.' });
+    addLog({ type: 'info', msg: 'info.defaults', params: { name: profile.name } });
   };
 
-  // ---------------- Utilitare ----------------
+  // ---------------- Language ----------------
+
+  (function initLang() {
+    var sel = $('langSelect');
+    I18n.languages.forEach(function (l) {
+      var o = document.createElement('option');
+      o.value = l.code; o.textContent = l.name;
+      sel.appendChild(o);
+    });
+    sel.value = I18n.getLang();
+    sel.onchange = function () { I18n.setLang(sel.value); sel.blur(); };
+    I18n.onChange(function () {
+      setCapturing(capturing);
+      renderAll();
+      renderLog();
+    });
+  })();
+
+  // ---------------- Utilities ----------------
 
   function fmtPct(p) { return (p === 0 ? '0' : p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; }
   function ms(v) { return v == null ? '' : v < 10 ? v.toFixed(2) : v < 1000 ? v.toFixed(1) : Math.round(v); }
@@ -488,12 +525,14 @@
   }
 
   // ---------------- Start ----------------
+  I18n.apply();
+  setCapturing(true);
   renderProfiles();
   loadSettingsForm();
   buildKeyboard();
   updateLogCount();
   window.addEventListener('beforeunload', function () { S.save(db, true); });
 
-  // Expus pentru depanare din consolă.
+  // Exposed for debugging from the console.
   window.KV = { get profile() { return profile; }, detector: function () { return detector; } };
 })();

@@ -1,63 +1,64 @@
-// Scenarii pentru detecția apăsărilor lipsă (ritm). Rulează cu: npm test
+// Scenarios for missed-press (rhythm) detection. Run with: npm test
 const test = require('node:test');
 const assert = require('node:assert');
 const E = require('../js/engine.js');
 
-// Apasă tasta la momentele date; întoarce lista de rezultate keydown.
+// Presses the key at the given times; returns the list of keydown results.
 function run(times, settings, code = 'KeyA') {
   const d = new E.Detector(settings);
   return times.map((t) => { const r = d.keyDown(code, t, false); d.keyUp(code, t + 60); return r; });
 }
 const missedAt = (res) => res.map((r, i) => (r.missed ? `${i}:${r.missed}` : null)).filter(Boolean);
-// Generează momente: pornind de la 0, cu intervalele date.
+// Builds timestamps starting at 0 with the given intervals.
 const at = (intervals) => intervals.reduce((acc, d) => (acc.push(acc[acc.length - 1] + d), acc), [0]);
 
-test('S1: 5 apăsări la 400 ms, apoi pauză 800 ms → 1 apăsare lipsă', () => {
+test('S1: 5 presses every 400 ms, then an 800 ms pause → 1 missed press', () => {
   const res = run(at([400, 400, 400, 400, 800, 400, 400]));
   assert.deepEqual(missedAt(res), ['5:1']);
-  assert.match(res[5].missedReason, /2× ritmul/);
+  assert.equal(res[5].missedInfo.k, 2);
+  assert.equal(res[5].missedInfo.periodMs, 400);
 });
 
-test('S2: doar 4 apăsări (ritm nestabilit) apoi pauză dublă → nimic', () => {
+test('S2: only 4 presses (rhythm not established), then a double pause → nothing', () => {
   assert.deepEqual(missedAt(run(at([400, 400, 400, 800, 400]))), []);
 });
 
-test('S3: pauză mult mai lungă (utilizatorul s-a oprit) → nimic, ritmul se resetează', () => {
-  // 400 ms ritm, apoi 1600 ms: pauza suplimentară 1200 > 1000
+test('S3: a much longer pause (the user stopped) → nothing, the rhythm resets', () => {
+  // 400 ms rhythm, then 1600 ms: the extra pause of 1200 ms is > 1000 ms
   const res = run(at([400, 400, 400, 400, 1600, 400, 800]));
-  assert.deepEqual(missedAt(res), []); // după reset sunt prea puține apăsări pentru un ritm nou
+  assert.deepEqual(missedAt(res), []); // after the reset there are too few presses for a new rhythm
 });
 
-test('S4: interval ambiguu (1.5× ritm) → nimic, ritm rupt', () => {
+test('S4: ambiguous interval (1.5× the rhythm) → nothing, rhythm broken', () => {
   assert.deepEqual(missedAt(run(at([400, 400, 400, 400, 600, 800]))), []);
 });
 
-test('S5: jitter uman ±10% nu produce alarme false', () => {
+test('S5: human jitter of ±10% gives no false alarms', () => {
   const iv = [400, 430, 370, 410, 390, 440, 365, 420, 380, 415, 395, 435, 372];
   assert.deepEqual(missedAt(run(at(iv))), []);
 });
 
-test('S6: ritm de 800 ms, gol de 1600 → detectat (pauza suplimentară 800 ≤ 1000)', () => {
+test('S6: 800 ms rhythm, 1600 ms gap → detected (extra pause 800 ≤ 1000)', () => {
   assert.deepEqual(missedAt(run(at([800, 800, 800, 800, 1600]))), ['5:1']);
 });
 
-test('S7: ritm de 1200 ms, gol de 2400 → considerat oprire (1200 > 1000); detectat dacă mărim limita', () => {
+test('S7: 1200 ms rhythm, 2400 ms gap → treated as a stop (1200 > 1000); detected with a higher limit', () => {
   const iv = at([1200, 1200, 1200, 1200, 2400]);
   assert.deepEqual(missedAt(run(iv)), []);
   assert.deepEqual(missedAt(run(iv, { missedMaxGapMs: 1500 })), ['5:1']);
 });
 
-test('S8: ritmul continuă după un gol; mai multe goluri sunt detectate fiecare', () => {
+test('S8: the rhythm continues after a gap; several gaps are each detected', () => {
   const res = run(at([300, 300, 300, 300, 600, 300, 300, 600, 300, 900]));
   assert.deepEqual(missedAt(res), ['5:1', '8:1', '10:2']);
 });
 
-test('S9: tempo care accelerează lent este urmărit (mediana se adaptează)', () => {
+test('S9: a slowly accelerating tempo is followed (the median adapts)', () => {
   const iv = [500, 490, 480, 470, 460, 450, 440, 430, 420, 410, 400, 800, 400];
   assert.deepEqual(missedAt(run(at(iv))), ['12:1']);
 });
 
-test('S10: chatter în mijlocul ritmului nu rupe ritmul și nu e numărat ca lipsă', () => {
+test('S10: chatter in the middle of the rhythm neither breaks it nor counts as missed', () => {
   const d = new E.Detector();
   const out = [];
   const press = (t) => { const r = d.keyDown('KeyA', t, false); d.keyUp('KeyA', t + 60); out.push(r); };
@@ -68,32 +69,32 @@ test('S10: chatter în mijlocul ritmului nu rupe ritmul și nu e numărat ca lip
   assert.deepEqual(missedAt(out), ['8:1']);
 });
 
-test('S11: taste diferite au ritmuri independente', () => {
+test('S11: different keys have independent rhythms', () => {
   const d = new E.Detector();
   const res = [];
-  // A și B alternativ, fiecare la 800 ms, decalate cu 400 ms
+  // A and B alternating, each every 800 ms, offset by 400 ms
   for (let i = 0; i < 6; i++) {
     res.push(['A', d.keyDown('KeyA', i * 800, false)]); d.keyUp('KeyA', i * 800 + 60);
     if (i !== 5) { res.push(['B', d.keyDown('KeyB', i * 800 + 400, false)]); d.keyUp('KeyB', i * 800 + 460); }
   }
-  // lipsește B la 4400; următorul B la 5200
+  // B is missing at 4400; the next B comes at 5200
   res.push(['B', d.keyDown('KeyB', 5200, false)]);
   const flagged = res.filter(([, r]) => r.missed).map(([k]) => k);
   assert.deepEqual(flagged, ['B']);
 });
 
-test('S12: modul dezactivat → nimic', () => {
+test('S12: mode disabled → nothing', () => {
   assert.deepEqual(missedAt(run(at([400, 400, 400, 400, 800]), { missedEnabled: false })), []);
 });
 
-test('S13: pierderea focusului resetează ritmul', () => {
+test('S13: losing window focus resets the rhythm', () => {
   const d = new E.Detector();
   [0, 400, 800, 1200, 1600].forEach((t) => { d.keyDown('KeyA', t, false); d.keyUp('KeyA', t + 60); });
   d.blur();
   assert.equal(d.keyDown('KeyA', 2400, false).missed, undefined);
 });
 
-test('statistica: apăsarea lipsă contează ca apăsare reală fără înregistrare', () => {
+test('statistics: a missed press counts as a real press without a registration', () => {
   const ks = E.emptyKeyStats();
   ['ok', 'ok', 'ok', 'missed', 'ok'].forEach((v) => E.recordVerdict(ks, v));
   const w = E.windowStats(ks, 30);

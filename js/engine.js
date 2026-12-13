@@ -1,53 +1,55 @@
 /*
- * Motor de detecție pentru ghosting / chatter.
+ * Detection engine for keyboard ghosting / chatter / missed presses.
  *
- * Ipoteza de lucru: utilizatorul apasă tastele RAR (o dată la ~0.5–1.5 s),
- * deci orice înregistrare care vine mult mai repede decât poate un om
- * este suspectă. Detectăm două tipuri:
+ * Working assumption: the user presses keys SLOWLY (roughly every 0.5–1.5 s),
+ * so any registration arriving much faster than a human can type is suspect.
+ * Three kinds of problems are detected:
  *
- *  1. CHATTER (dublă înregistrare / "bounce") – aceeași tastă produce un nou
- *     keydown prea repede:
- *       a) Δ keydown→keydown pe aceeași tastă < chatterMs   (bounce la apăsare)
- *       b) Δ keyup→keydown pe aceeași tastă   < releaseGapMs (bounce la eliberare)
- *       c) keydown nou (fără repeat) cât tasta e încă "jos" (keyup lipsă)
+ *  1. CHATTER (double registration / "bounce") – the same key produces a new
+ *     keydown too soon:
+ *       a) keydown→keydown on the same key < chatterMs    (bounce on press)
+ *       b) keyup→keydown on the same key   < releaseGapMs (bounce on release)
+ *       c) a new non-repeat keydown while the key is still down (missing keyup)
  *
- *  2. PHANTOM (tastă fantomă) – o ALTĂ tastă produce keydown la mai puțin de
- *     phantomMs după keydown-ul precedent. Când apeși câte o tastă pe rând,
- *     două taste diferite în câteva ms nu sunt plauzibile. Marcăm tasta care
- *     a venit a doua. Perechea AltGr (ControlLeft + AltRight) e exceptată.
+ *  2. PHANTOM – a DIFFERENT key produces a keydown less than phantomMs after
+ *     the previous keydown. When keys are pressed one at a time, two different
+ *     keys within a few ms are not plausible. The second key is flagged.
+ *     The AltGr pair (ControlLeft + AltRight) is exempt.
  *
- *  3. APĂSARE LIPSĂ (missed) – utilizatorul apasă aceeași tastă ritmic. După
- *     minim `missedMinPresses` apăsări curate cu intervale asemănătoare
- *     (toate în ±missedTolPct% față de mediană) ritmul e "stabilit", cu
- *     perioada P = mediana ultimelor intervale. Dacă următorul interval d este
- *     ≈ k·P (k = 2..4, în ±tol·P) → au lipsit k−1 apăsări. Dacă pauza
- *     suplimentară (d − P) depășește `missedMaxGapMs`, considerăm că
- *     utilizatorul s-a oprit: ritmul se resetează, fără verdict. Orice alt
- *     interval care nu se potrivește ritmului (ex. 1.5·P) resetează ritmul.
- *     Apăsările chatter/phantom nu intră în ritm.
+ *  3. MISSED PRESS – the user presses the same key rhythmically. After at
+ *     least `missedMinPresses` clean presses with similar intervals (all within
+ *     ±missedTolPct% of their median) the rhythm is "established", with period
+ *     P = median of the recent intervals. If the next interval d is ≈ k·P
+ *     (k = 2..4, within ±tol·P), k−1 presses were not registered. If the extra
+ *     pause (d − P) exceeds `missedMaxGapMs`, we assume the user stopped: the
+ *     rhythm resets with no verdict. Any other interval that does not fit the
+ *     rhythm (e.g. 1.5·P) also resets it. Chatter/phantom presses are ignored.
  *
- * Auto-repeat-ul sistemului (event.repeat === true) este ignorat complet.
+ * System auto-repeat (event.repeat === true) is ignored entirely.
  *
- * Fișierul nu depinde de DOM; e folosit și de testele Node (tests/engine.test.js).
+ * Verdict reasons are returned as a key + parameters (not text), so the UI can
+ * render them in any language.
+ *
+ * This file has no DOM dependency; it is also used by the Node tests.
  */
 (function (root) {
   'use strict';
 
   var DEFAULT_SETTINGS = {
-    windowSize: 30,      // câte înregistrări recente intră în statistică
-    chatterMs: 70,       // prag keydown→keydown aceeași tastă
-    releaseGapMs: 30,    // prag keyup→keydown aceeași tastă
+    windowSize: 30,      // how many recent events feed the statistics
+    chatterMs: 70,       // keydown→keydown threshold, same key
+    releaseGapMs: 30,    // keyup→keydown threshold, same key
     phantomEnabled: true,
-    phantomMs: 15,       // prag keydown→keydown între taste diferite
+    phantomMs: 15,       // keydown→keydown threshold between different keys
     missedEnabled: true,
-    missedMinPresses: 5, // câte apăsări ritmice stabilesc ritmul
-    missedTolPct: 20,    // toleranța ritmului (± % din perioadă)
-    missedMaxGapMs: 1000,// pauză suplimentară peste ritm după care considerăm oprire
-    redAtPct: 20,        // procentul la care culoarea ajunge la roșu complet
+    missedMinPresses: 5, // rhythmic presses needed to establish a rhythm
+    missedTolPct: 20,    // rhythm tolerance (± % of the period)
+    missedMaxGapMs: 1000,// extra pause over the rhythm after which we assume the user stopped
+    redAtPct: 20,        // percentage at which the key color becomes fully red
     layout: 'ansi'
   };
 
-  // Perechi de coduri emise simultan legitim (AltGr pe Windows = Ctrl + AltRight).
+  // Code pairs legitimately emitted together (AltGr on Windows = Ctrl + AltRight).
   var SIMULTANEOUS_PAIRS = [['ControlLeft', 'AltRight']];
 
   function isLegitPair(a, b) {
@@ -68,14 +70,14 @@
   };
 
   Detector.prototype.reset = function () {
-    this.lastDown = {};   // code -> timestamp ultimul keydown (non-repeat)
-    this.lastUp = {};     // code -> timestamp ultimul keyup
-    this.isDown = {};     // code -> timestamp keydown curent (cât e apăsată)
-    this.prevAny = null;  // {code, t} ultimul keydown (orice tastă)
-    this.rhythm = {};     // code -> { last, intervals[] } pentru detecția apăsărilor lipsă
+    this.lastDown = {};   // code -> timestamp of the last (non-repeat) keydown
+    this.lastUp = {};     // code -> timestamp of the last keyup
+    this.isDown = {};     // code -> keydown timestamp while the key is held
+    this.prevAny = null;  // {code, t} of the last keydown (any key)
+    this.rhythm = {};     // code -> { last, intervals[] } for missed-press detection
   };
 
-  var RHYTHM_KEEP = 8;    // câte intervale folosim pentru mediană
+  var RHYTHM_KEEP = 8;    // how many intervals feed the median
 
   function median(a) {
     var s = a.slice().sort(function (x, y) { return x - y; });
@@ -92,14 +94,14 @@
   }
 
   /**
-   * Actualizează ritmul tastei cu o apăsare curată la momentul t.
-   * @returns {object|null} { missed, periodMs, gapMs, k } dacă s-au detectat apăsări lipsă
+   * Updates the key's rhythm with a clean press at time t.
+   * @returns {object|null} { missed, periodMs, gapMs, k } when missed presses are detected
    */
   Detector.prototype.trackRhythm = function (code, t) {
     var s = this.settings;
     var r = this.rhythm[code] || (this.rhythm[code] = { last: null, intervals: [] });
     var tol = s.missedTolPct / 100;
-    var need = Math.max(2, s.missedMinPresses) - 1; // intervale necesare
+    var need = Math.max(2, s.missedMinPresses) - 1; // intervals needed
     var out = null;
 
     if (r.last != null) {
@@ -109,16 +111,16 @@
         var P = median(r.intervals);
         var k = Math.round(d / P);
         if (Math.abs(d - P) <= tol * P) {
-          r.intervals.push(d);                         // ritm respectat
+          r.intervals.push(d);                         // on rhythm
         } else if (k >= 2 && k <= 4 && Math.abs(d - k * P) <= tol * P && d - P <= s.missedMaxGapMs) {
           out = { missed: k - 1, periodMs: P, gapMs: d, k: k };
-          r.intervals.push(d / k);                     // ritmul continuă
+          r.intervals.push(d / k);                     // rhythm continues
         } else {
-          r.intervals = [d];                           // oprire / ritm rupt
+          r.intervals = [d];                           // stopped / rhythm broken
         }
       } else {
         r.intervals.push(d);
-        // păstrăm doar coada consecventă (candidatul de ritm)
+        // keep only the consistent tail (the rhythm candidate)
         while (r.intervals.length > 1 && !consistent(r.intervals, tol)) r.intervals.shift();
       }
       if (r.intervals.length > RHYTHM_KEEP) r.intervals = r.intervals.slice(-RHYTHM_KEEP);
@@ -127,7 +129,7 @@
     return out;
   };
 
-  /** Starea ritmului pentru o tastă (pentru UI). */
+  /** Rhythm state of a key (for the UI). */
   Detector.prototype.rhythmInfo = function (code) {
     var r = this.rhythm[code];
     if (!r || !r.intervals.length) return { established: false, presses: r && r.last != null ? 1 : 0 };
@@ -137,16 +139,17 @@
   };
 
   /**
-   * Procesează un keydown.
-   * @returns {object} { verdict: 'ok'|'chatter'|'phantom'|'repeat', reason, dtSame, dtUp, dtAny, prevCode }
+   * Processes a keydown.
+   * @returns {object} { verdict: 'ok'|'chatter'|'phantom'|'repeat', reason: {key, params}|null,
+   *                     dtSame, dtUp, dtAny, prevCode, missed?, missedInfo? }
    */
   Detector.prototype.keyDown = function (code, t, repeat) {
     var s = this.settings;
-    if (repeat) return { verdict: 'repeat', reason: 'auto-repeat sistem' };
+    if (repeat) return { verdict: 'repeat', reason: null };
 
     var res = {
       verdict: 'ok',
-      reason: '',
+      reason: null,
       dtSame: this.lastDown[code] != null ? t - this.lastDown[code] : null,
       dtUp: this.lastUp[code] != null ? t - this.lastUp[code] : null,
       dtAny: this.prevAny ? t - this.prevAny.t : null,
@@ -155,25 +158,24 @@
 
     if (this.isDown[code] != null) {
       res.verdict = 'chatter';
-      res.reason = 'keydown nou fără keyup (tasta era încă apăsată)';
+      res.reason = { key: 'noKeyup', params: {} };
     } else if (res.dtSame != null && res.dtSame < s.chatterMs) {
       res.verdict = 'chatter';
-      res.reason = 'Δ apăsare→apăsare ' + fmt(res.dtSame) + ' ms < ' + s.chatterMs + ' ms';
+      res.reason = { key: 'chatterDown', params: { dt: res.dtSame, thr: s.chatterMs } };
     } else if (res.dtUp != null && res.dtUp < s.releaseGapMs) {
       res.verdict = 'chatter';
-      res.reason = 'Δ eliberare→apăsare ' + fmt(res.dtUp) + ' ms < ' + s.releaseGapMs + ' ms';
+      res.reason = { key: 'chatterUp', params: { dt: res.dtUp, thr: s.releaseGapMs } };
     } else if (s.phantomEnabled && res.dtAny != null && res.prevCode !== code &&
                res.dtAny < s.phantomMs && !isLegitPair(code, res.prevCode)) {
       res.verdict = 'phantom';
-      res.reason = 'la ' + fmt(res.dtAny) + ' ms după ' + res.prevCode + ' (< ' + s.phantomMs + ' ms)';
+      res.reason = { key: 'phantom', params: { dt: res.dtAny, prev: res.prevCode, thr: s.phantomMs } };
     }
 
     if (res.verdict === 'ok' && s.missedEnabled) {
       var m = this.trackRhythm(code, t);
       if (m) {
         res.missed = m.missed;
-        res.missedReason = 'pauză ' + fmt(m.gapMs) + ' ms ≈ ' + m.k + '× ritmul de ' + fmt(m.periodMs) +
-          ' ms → ' + m.missed + (m.missed > 1 ? ' apăsări' : ' apăsare') + ' lipsă';
+        res.missedInfo = m;
       }
     }
 
@@ -184,8 +186,8 @@
   };
 
   /**
-   * Procesează un keyup.
-   * @returns {object} { holdMs, orphan } – orphan = keyup fără keydown cunoscut
+   * Processes a keyup.
+   * @returns {object} { holdMs, orphan } – orphan = keyup without a known keydown
    */
   Detector.prototype.keyUp = function (code, t) {
     var down = this.isDown[code];
@@ -194,28 +196,29 @@
     return { holdMs: down != null ? t - down : null, orphan: down == null };
   };
 
-  /** La pierderea focusului keyup-urile se pierd: uităm ce era "jos". */
+  /** Keyups are lost when the window loses focus: forget what was held, reset rhythms. */
   Detector.prototype.blur = function () {
     this.isDown = {};
     this.rhythm = {};
   };
 
-  function fmt(ms) {
+  /** Formats milliseconds with precision that depends on magnitude. */
+  function fmtMs(ms) {
     return ms < 10 ? ms.toFixed(2) : ms < 100 ? ms.toFixed(1) : Math.round(ms).toString();
   }
 
-  // ---------- Statistică per tastă ----------
+  // ---------- Per-key statistics ----------
 
-  var HIST_CAP = 500; // păstrăm maxim atâtea înregistrări per tastă (fereastra poate fi mărită ulterior)
+  var HIST_CAP = 500; // max events kept per key (so the window can be enlarged later)
 
   function emptyKeyStats() {
-    // hist: șir de evenimente 'o' (ok) / 'c' (chatter) / 'p' (phantom) / 'm' (apăsare lipsă)
+    // hist: string of events 'o' (ok) / 'c' (chatter) / 'p' (phantom) / 'm' (missed press)
     return { reg: 0, chatter: 0, phantom: 0, missed: 0, hist: '' };
   }
 
   function recordVerdict(ks, verdict) {
     var ch = verdict === 'chatter' ? 'c' : verdict === 'phantom' ? 'p' : verdict === 'missed' ? 'm' : 'o';
-    if (ch === 'm') ks.missed = (ks.missed || 0) + 1; // apăsare fără înregistrare
+    if (ch === 'm') ks.missed = (ks.missed || 0) + 1; // a press with no registration
     else ks.reg++;
     if (ch === 'c') ks.chatter++;
     if (ch === 'p') ks.phantom++;
@@ -224,7 +227,7 @@
     return ks;
   }
 
-  /** Statistica pe ultimele `windowSize` evenimente. */
+  /** Statistics over the last `windowSize` events. */
   function windowStats(ks, windowSize) {
     var h = ks ? ks.hist.slice(-windowSize) : '';
     var ok = 0, chatter = 0, phantom = 0, missed = 0;
@@ -236,10 +239,10 @@
     }
     var ghost = chatter + phantom + missed;
     return {
-      events: h.length,           // evenimente în fereastră (înregistrări + apăsări lipsă)
-      reg: ok + chatter + phantom,// înregistrări în fereastră
-      presses: ok + missed,       // apăsări reale estimate
-      ghost: ghost,               // probleme (chatter + phantom + lipsă)
+      events: h.length,           // events in the window (registrations + missed presses)
+      reg: ok + chatter + phantom,// registrations in the window
+      presses: ok + missed,       // estimated real presses
+      ghost: ghost,               // problems (chatter + phantom + missed)
       chatter: chatter,
       phantom: phantom,
       missed: missed,
@@ -249,7 +252,7 @@
     };
   }
 
-  /** Culoare verde → galben → roșu (hue 120 → 60 → 0) în funcție de procent. */
+  /** Green → yellow → red (hue 120 → 60 → 0) depending on the percentage. */
   function ghostHue(pct, redAtPct) {
     var x = Math.max(0, Math.min(1, pct / (redAtPct || 20)));
     return Math.round(120 * (1 - x));
@@ -262,6 +265,7 @@
     recordVerdict: recordVerdict,
     windowStats: windowStats,
     ghostHue: ghostHue,
+    fmtMs: fmtMs,
     HIST_CAP: HIST_CAP
   };
 

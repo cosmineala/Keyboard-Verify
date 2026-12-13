@@ -1,33 +1,35 @@
 <!DOCTYPE html>
-<html lang="ro">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Keyboard Verify – detector ghosting / chatter</title>
+  <title>Keyboard Verify – ghosting / chatter detector</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <h1>Keyboard Verify</h1>
-      <span class="sub">detector ghosting / chatter</span>
+      <span class="sub" data-i18n="app.subtitle"></span>
     </div>
 
     <div class="profile">
-      <label for="profileSelect">Profil tastatură</label>
+      <label for="profileSelect" data-i18n="profile.label"></label>
       <select id="profileSelect"></select>
-      <button id="btnNew" title="Profil nou">+ Nou</button>
-      <button id="btnRename" title="Redenumește profilul">Redenumește</button>
-      <button id="btnReset" class="warn" title="Șterge toate statisticile profilului">Resetează</button>
-      <button id="btnDelete" class="danger" title="Șterge profilul">Șterge</button>
-      <button id="btnExport" title="Exportă profilul ca JSON">Export</button>
-      <button id="btnImport" title="Importă un profil JSON">Import</button>
+      <button id="btnNew" data-i18n="btn.new" data-i18n-title="btn.new.title"></button>
+      <button id="btnRename" data-i18n="btn.rename" data-i18n-title="btn.rename.title"></button>
+      <button id="btnReset" class="warn" data-i18n="btn.reset" data-i18n-title="btn.reset.title"></button>
+      <button id="btnDelete" class="danger" data-i18n="btn.delete" data-i18n-title="btn.delete.title"></button>
+      <button id="btnExport" data-i18n="btn.export" data-i18n-title="btn.export.title"></button>
+      <button id="btnImport" data-i18n="btn.import" data-i18n-title="btn.import.title"></button>
       <input type="file" id="importFile" accept="application/json,.json" hidden>
     </div>
 
     <div class="capture">
-      <span id="status" class="pill on">● Ascult</span>
-      <button id="btnPause">Pauză</button>
+      <label for="langSelect" class="muted small" data-i18n="lang.label"></label>
+      <select id="langSelect"></select>
+      <span id="status" class="pill on"></span>
+      <button id="btnPause"></button>
     </div>
   </header>
 
@@ -37,70 +39,67 @@
     <section class="board-wrap">
       <div id="keyboard" class="keyboard"></div>
       <div class="other-wrap" id="otherWrap" hidden>
-        <h3>Alte taste detectate (nu sunt în layout)</h3>
+        <h3 data-i18n="other.title"></h3>
         <div id="otherKeys" class="other-keys"></div>
       </div>
     </section>
 
     <section class="panels">
-      <div class="panel" id="details">
-        <h2>Detalii tastă</h2>
-        <p class="muted">Apasă o tastă (sau dă click pe ea) – detaliile o urmăresc automat.</p>
-      </div>
+      <div class="panel" id="details"></div>
 
       <details class="panel settings" id="settingsPanel" open>
-        <summary><h2>Setări detecție (per profil)</h2></summary>
+        <summary><h2 data-i18n="set.title"></h2></summary>
         <div class="grid">
-          <label>Fereastră statistică (ultimele N înregistrări)
+          <label><span data-i18n="set.window"></span>
             <input type="number" id="setWindow" min="5" max="500" step="1"></label>
-          <label>Chatter: interval minim apăsare→apăsare (ms)
+          <label><span data-i18n="set.chatter"></span>
             <input type="number" id="setChatter" min="1" max="1000" step="1"></label>
-          <label>Chatter: pauză minimă eliberare→apăsare (ms)
+          <label><span data-i18n="set.release"></span>
             <input type="number" id="setRelease" min="0" max="1000" step="1"></label>
-          <label class="check"><input type="checkbox" id="setPhantomOn"> Detectează taste fantomă (phantom)</label>
-          <label>Phantom: altă tastă la mai puțin de (ms)
+          <label class="check"><input type="checkbox" id="setPhantomOn"> <span data-i18n="set.phantomOn"></span></label>
+          <label><span data-i18n="set.phantom"></span>
             <input type="number" id="setPhantom" min="1" max="500" step="1"></label>
-          <label class="check"><input type="checkbox" id="setMissedOn"> Detectează apăsări lipsă (ritm)</label>
-          <label>Lipsă: apăsări ritmice pentru a stabili ritmul
+          <label class="check"><input type="checkbox" id="setMissedOn"> <span data-i18n="set.missedOn"></span></label>
+          <label><span data-i18n="set.missedMin"></span>
             <input type="number" id="setMissedMin" min="3" max="20" step="1"></label>
-          <label>Lipsă: toleranță ritm (± %)
+          <label><span data-i18n="set.missedTol"></span>
             <input type="number" id="setMissedTol" min="5" max="40" step="1"></label>
-          <label>Lipsă: pauză maximă peste ritm, apoi „m-am oprit” (ms)
+          <label><span data-i18n="set.missedGap"></span>
             <input type="number" id="setMissedGap" min="100" max="10000" step="50"></label>
-          <label>Roșu complet la (% ghosting)
+          <label><span data-i18n="set.redAt"></span>
             <input type="number" id="setRedAt" min="1" max="100" step="1"></label>
-          <label>Layout
+          <label><span data-i18n="set.layout"></span>
             <select id="setLayout">
               <option value="ansi">ANSI (104)</option>
               <option value="iso">ISO (105)</option>
             </select></label>
         </div>
         <div class="settings-actions">
-          <button id="btnDefaults" class="warn" title="Readuce toate setările profilului curent la valorile implicite">Restaurează setările implicite</button>
-          <span id="settingsSaved" class="muted small">Salvate automat în profilul curent.</span>
+          <button id="btnDefaults" class="warn" data-i18n="btn.defaults" data-i18n-title="btn.defaults.title"></button>
+          <span class="muted small" data-i18n="set.saved"></span>
         </div>
-        <p class="muted small">Pragurile se aplică apăsărilor de acum înainte; fereastra și culorile se recalculează imediat.</p>
+        <p class="muted small" data-i18n="set.note"></p>
       </details>
     </section>
 
     <section class="log-section">
       <div class="log-head">
-        <h2>Log evenimente</h2>
-        <label class="check"><input type="checkbox" id="logOnlySusp"> doar suspecte</label>
-        <label class="check"><input type="checkbox" id="logShowUp"> arată keyup</label>
+        <h2 data-i18n="log.title"></h2>
+        <label class="check"><input type="checkbox" id="logOnlySusp"> <span data-i18n="log.onlySusp"></span></label>
+        <label class="check"><input type="checkbox" id="logShowUp"> <span data-i18n="log.showUp"></span></label>
         <span id="logCount" class="muted small"></span>
-        <button id="btnClearLog">Golește log</button>
+        <button id="btnClearLog" data-i18n="btn.clearLog"></button>
       </div>
       <div class="log-scroll">
         <table class="log">
           <thead>
             <tr>
-              <th>Ora</th><th>Ev.</th><th>Cod</th><th>key</th>
-              <th title="Δ față de apăsarea anterioară a aceleiași taste">Δ aceeași (ms)</th>
-              <th title="Δ față de eliberarea anterioară a aceleiași taste">Δ eliberare (ms)</th>
-              <th title="Δ față de orice apăsare anterioară">Δ oricare (ms)</th>
-              <th title="Cât a stat tasta apăsată">Ținută (ms)</th>
-              <th>Verdict</th>
+              <th data-i18n="th.time"></th><th data-i18n="th.ev"></th><th data-i18n="th.code"></th><th data-i18n="th.key"></th>
+              <th data-i18n="th.dtSame" data-i18n-title="th.dtSame.title"></th>
+              <th data-i18n="th.dtUp" data-i18n-title="th.dtUp.title"></th>
+              <th data-i18n="th.dtAny" data-i18n-title="th.dtAny.title"></th>
+              <th data-i18n="th.hold" data-i18n-title="th.hold.title"></th>
+              <th data-i18n="th.verdict"></th>
             </tr>
           </thead>
           <tbody id="logBody"></tbody>
@@ -108,46 +107,41 @@
       </div>
     </section>
 
-      <div class="panel legend legend-bottom">
-        <h2>Legendă</h2>
-        <div class="legend-key">
-          <div class="key demo tested clean"><div class="cap"><div class="lbl">A</div><div class="nums"><span class="p">28</span>/<span class="r">28</span> <span class="g zero">0</span></div><div class="pct">0%</div></div></div>
-          <ul>
-            <li><b class="p">28</b> apăsări reale (estimate) în fereastră</li>
-            <li><b class="r">28</b> înregistrări totale în fereastră</li>
-            <li><b class="g">0</b> înregistrări suspecte (ghosting)</li>
-            <li>% = suspecte / înregistrări, pe ultimele <b id="legendWin">30</b></li>
-          </ul>
-        </div>
-        <div class="gradient"><span>0%</span><div class="bar"></div><span id="legendRed">20%+</span></div>
-        <h3 class="legend-sub">Cartonașele din „Istoric fereastră” (Detalii tastă)</h3>
-        <p class="muted small">Fiecare cartonaș e un eveniment al tastei, în ordine de la cel mai vechi (stânga) la cel mai nou.
-          Sunt atâtea cartonașe câte are fereastra statistică (ultimele N); cele gri se umplu pe măsură ce apeși.</p>
-        <div class="hist-legend small">
-          <span><i></i>OK – apăsare înregistrată corect</span>
-          <span><i class="c"></i>Chatter – aceeași tastă înregistrată din nou prea repede</span>
-          <span><i class="p"></i>Phantom – apărută la câteva ms după altă tastă</span>
-          <span><i class="m"></i>Lipsă – apăsare din ritm care nu a fost înregistrată</span>
-          <span><i class="empty"></i>Loc liber – fereastra încă nu e plină</span>
-        </div>
-        <h3 class="legend-sub">Reguli</h3>
-        <ul class="muted small">
-          <li><b class="ok-txt">Margine verde</b> = 0 suspecte în fereastră; <b>✓</b> = fereastra e plină și curată.</li>
-          <li><b>Chatter</b> = aceeași tastă înregistrată din nou prea repede (bounce).</li>
-          <li><b>Phantom</b> = altă tastă apare la câteva ms după tasta apăsată.</li>
-          <li><b>Lipsă</b> = apeși aceeași tastă ritmic (min. 5 apăsări) și apare un gol de exact 2×, 3×… ritmul: apăsarea din gol nu a fost înregistrată.</li>
-          <li>Auto-repeat-ul (ținut apăsat) este ignorat.</li>
+    <section class="panel legend legend-bottom">
+      <h2 data-i18n="legend.title"></h2>
+      <div class="legend-key">
+        <div class="key demo tested clean"><div class="cap"><div class="lbl">A</div><div class="nums"><span class="p">28</span>/<span class="r">28</span> <span class="g zero">0</span></div><div class="pct">0%</div></div></div>
+        <ul>
+          <li data-i18n-html="legend.p"></li>
+          <li data-i18n-html="legend.r"></li>
+          <li data-i18n-html="legend.g"></li>
+          <li data-i18n-html="legend.pct"></li>
         </ul>
       </div>
+      <div class="gradient"><span>0%</span><div class="bar"></div><span id="legendRed">20%+</span></div>
+      <h3 class="legend-sub" data-i18n="legend.histTitle"></h3>
+      <p class="muted small" data-i18n="legend.histText"></p>
+      <div class="hist-legend small">
+        <span><i></i><span data-i18n="legend.h.ok"></span></span>
+        <span><i class="c"></i><span data-i18n="legend.h.c"></span></span>
+        <span><i class="p"></i><span data-i18n="legend.h.p"></span></span>
+        <span><i class="m"></i><span data-i18n="legend.h.m"></span></span>
+        <span><i class="empty"></i><span data-i18n="legend.h.empty"></span></span>
+      </div>
+      <h3 class="legend-sub" data-i18n="legend.rulesTitle"></h3>
+      <ul class="muted small">
+        <li data-i18n-html="legend.rule.green"></li>
+        <li data-i18n-html="legend.rule.chatter"></li>
+        <li data-i18n-html="legend.rule.phantom"></li>
+        <li data-i18n-html="legend.rule.missed"></li>
+        <li data-i18n="legend.rule.repeat"></li>
+      </ul>
+    </section>
 
-    <footer class="muted small">
-      Sfaturi: apasă tastele pe rând, rar (≈0.5–1.5 s), în orice ordine. Combinațiile rezervate de sistem/browser
-      (Win, Alt+Tab, Ctrl+W…) nu pot fi blocate – pentru Win/Ctrl folosește apăsări simple.
-      Pe Windows, PrintScreen trimite doar keyup; e tratat automat. Tasta Fn nu este vizibilă pentru browser.
-      Datele se salvează local în browser (localStorage).
-    </footer>
+    <footer class="muted small" data-i18n="footer"></footer>
   </main>
 
+  <script src="js/i18n.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/layout.js"></script>
   <script src="js/storage.js"></script>

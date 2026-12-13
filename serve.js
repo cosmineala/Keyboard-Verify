@@ -1,5 +1,5 @@
-// Server static minimal (opțional) – aplicația merge și deschizând direct index.html.
-// Pornire: node serve.js   →  http://localhost:5173
+// Minimal static server (optional) – the app also works by opening index.html directly.
+// Start: node serve.js   →  http://localhost:5173
 const http = require('http');
 const fs = require('fs');
 const path = require('path');

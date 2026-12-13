@@ -1,11 +1,11 @@
 /*
- * Layout de tastatură full-size (104 ANSI / 105 ISO), pe coduri fizice (KeyboardEvent.code).
- * Unități: 1u = lățimea unei taste standard. Fiecare tastă: {code, label, x, y, w, h}.
+ * Full-size keyboard layout (104 ANSI / 105 ISO), keyed by physical codes (KeyboardEvent.code).
+ * Units: 1u = width of a standard key. Each key: {code, label, x, y, w, h}.
  */
 (function (root) {
   'use strict';
 
-  // Rând = listă de [code, label, w] sau numere (spațiu liber în u). h opțional ca al 4-lea element.
+  // Row = list of [code, label, w] or numbers (empty space in u). Optional h as the 4th element.
   function buildRow(y, x0, items) {
     var out = [], x = x0;
     items.forEach(function (it) {
@@ -22,7 +22,7 @@
     var R0 = 0, R1 = 1.5, R2 = 2.5, R3 = 3.5, R4 = 4.5, R5 = 5.5;
     var NAV = 15.25, NUM = 18.5;
 
-    // Rândul funcțional
+    // Function row
     keys = keys.concat(buildRow(R0, 0, [
       ['Escape', 'Esc'], 1,
       ['F1', 'F1'], ['F2', 'F2'], ['F3', 'F3'], ['F4', 'F4'], 0.5,
@@ -33,7 +33,7 @@
       ['PrintScreen', 'PrtSc'], ['ScrollLock', 'ScrLk'], ['Pause', 'Pause']
     ]));
 
-    // Bloc principal
+    // Main block
     keys = keys.concat(buildRow(R1, 0, [
       ['Backquote', '`'], ['Digit1', '1'], ['Digit2', '2'], ['Digit3', '3'], ['Digit4', '4'],
       ['Digit5', '5'], ['Digit6', '6'], ['Digit7', '7'], ['Digit8', '8'], ['Digit9', '9'],
@@ -73,7 +73,7 @@
       ['ControlRight', 'Ctrl', 1.25]
     ]));
 
-    // Bloc navigare + săgeți
+    // Navigation block + arrows
     keys = keys.concat(buildRow(R1, NAV, [['Insert', 'Ins'], ['Home', 'Home'], ['PageUp', 'PgUp']]));
     keys = keys.concat(buildRow(R2, NAV, [['Delete', 'Del'], ['End', 'End'], ['PageDown', 'PgDn']]));
     keys = keys.concat(buildRow(R4, NAV, [1, ['ArrowUp', '↑']]));
